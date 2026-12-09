@@ -1,37 +1,43 @@
 """Paired comparisons between the label probes of a dataset: model against
 model, and each model against the QC-feature baseline. Run it from the
-repository root, on the branch residual-qc-features, after shared.embed:
+repository root, after shared.embed:
 
     uv run python -m explorations.variant_effects.model_comparison
 
-For every dataset and every pair of (structrfm, kmer, qc_features) it gives the
-difference in the primary metric on the same test rows, with:
+For every dataset and every pair of (structrfm, rna_fm, kmer, qc_features) it
+gives the difference in the primary metric on the same test rows, with:
 - a 95% bootstrap interval over test rows, as the repository's probe does;
-- where the dataset has a group column (exon in vexseq_psi), a second interval
-  that resamples whole groups, because rows of a group are not independent;
+- where the dataset has a group column (exon in the Vex-seq datasets, or the
+  group_col of its dataset.json), a second interval that resamples whole
+  groups, because rows of a group are not independent;
 - a two-sided bootstrap p-value against zero (from the group bootstrap where
   there is one), Holm-corrected over all the comparisons of the run.
 
-The probes are fitted exactly as diagnostics.residual fits them. It prints the
-table and writes model_comparison_results.tsv to the data root.
+The probes are fitted as diagnostics.residual fits them: the rows come from
+diagnostics.common.load and labelled, the baseline from shared.qc_features, and
+the fit from shared.probe. It prints the table and writes
+model_comparison_results.tsv to the data root.
 """
 
 import sys
 import warnings
+from argparse import Namespace
 from itertools import combinations
 
 import numpy as np
 import pandas as pd
 
-from diagnostics.residual import BASELINE, load_splits
+from diagnostics.common import labelled, load
 from shared.data import data_root
 from shared.probe import LABEL_KINDS, METRICS, probe, score
 from shared.qc_features import qc_features
 
 COLLECTION = "denbi-rna-fm"
-DATASETS = ("planted_gc", "planted_gc_matched", "vexseq_psi", "beacon_isoform")
-MODELS = ("structrfm", "kmer")
-GROUPS = {"vexseq_psi": "exon"}
+DATASETS = ("planted_gc", "planted_gc_matched", "vexseq_psi", "vexseq_nmd", "beacon_isoform")
+MODELS = ("structrfm", "rna_fm", "kmer")
+BASELINE = "qc_features"
+# The group column of a dataset whose dataset.json doesn't name one as group_col.
+GROUPS = {"vexseq_psi": "exon", "vexseq_nmd": "exon"}
 RESAMPLES = 2000
 RNG = np.random.default_rng(0)
 
@@ -67,25 +73,36 @@ def holm(p):
     return out
 
 
+def fit(kind, bundle, features):
+    label = bundle["info"]["label_col"]
+    splits = {s: (features[s], rows[label].to_numpy()) for s, rows in bundle["tables"].items()}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return probe(kind, splits["train"], splits.get("val"), splits["test"])
+
+
 def fitted_probes(dataset):
     """The probe of each model that is cached, and of the baseline, with the
     test rows' groups if the dataset has a group column."""
-    probes, groups = {}, None
-    for model in (*MODELS, BASELINE):
+    probes, groups, baseline = {}, None, None
+    for model in MODELS:
+        args = Namespace(model=model, variant="default", collection=COLLECTION, dataset=dataset,
+                         demo_root=None, checkpoint=None, layer=None, task=None, max_rows=None)
         try:
-            info, _, tables, embeddings = load_splits(model, "default", COLLECTION, dataset)
+            bundle = labelled(load(args))
         except (ValueError, KeyError, SystemExit, FileNotFoundError) as error:
             print(f"{dataset}: no {model} ({str(error).splitlines()[0][:80]})")
             continue
+        info, tables = bundle["info"], bundle["tables"]
         kind = LABEL_KINDS[info["task_type"]]
-        features = qc_features(tables, info["seq_col"]) if model == BASELINE else embeddings
-        labels = {s: t[info["label_col"]].to_numpy() for s, t in tables.items()}
-        splits = {s: (features[s], labels[s]) for s in tables}
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            probes[model] = probe(kind, splits["train"], splits.get("val"), splits["test"])
-        if dataset in GROUPS:
-            groups = tables["test"][GROUPS[dataset]].to_numpy()
+        probes[model] = fit(kind, bundle, bundle["vectors"])
+        if baseline is None:  # the baseline needs the rows only, so any model's will do
+            baseline = fit(kind, bundle, qc_features(tables, info["seq_col"]))
+        column = info.get("group_col") or GROUPS.get(dataset)
+        if column is not None:
+            groups = tables["test"][column].to_numpy()
+    if baseline is not None:
+        probes[BASELINE] = baseline
     return probes, groups
 
 
