@@ -1,18 +1,20 @@
 """Variant effects, two ways, against measured splicing effects, with the
-statistics to read them. Run it from the repository root, in structRFM's
-environment:
+statistics to read them. Run it from the repository root, in the environment
+of the model it scores, structRFM or RNA-FM:
 
     uv run --project models/structrfm python explorations/variant_effects/variant_effects.py
+    uv run --project models/rna_fm python explorations/variant_effects/variant_effects.py --model rna_fm
 
 Part A, embedding shift (no model run): for each Vex-seq variant, the distance
 between its cached embedding and its exon's reference's, against the measured
-|ΔPSI|. For structrfm and the kmer control, whichever is cached.
+|ΔPSI|. For the model, and in the structRFM run for the kmer control too,
+whichever is cached.
 
-Part B, zero-shot masked-LM score (runs structRFM): the masked-marginal rule
+Part B, zero-shot masked-LM score (runs the model): the masked-marginal rule
 that issue #75 gives. Mask each mutated position in turn inside the variant's
 own sequence, and sum log p(variant base) - log p(reference base) over the
 mutated positions. On rnagym_splicing_fitness, per assay, and on the Vex-seq
-substitutions against ΔPSI. The control is the untrained twin: structRFM's
+substitutions against ΔPSI. The control is the untrained twin: the model's
 architecture with random weights, over several seeds.
 
 Statistics:
@@ -22,26 +24,37 @@ Statistics:
 - Every correlation has a two-sided p-value against zero: a permutation test
   for RNAGym (10,000 shuffles of the scores), and the exon bootstrap for
   Vex-seq (twice the share of resamples on the far side of zero).
-- structRFM against the GC floor is a paired bootstrap of the difference, on
+- The model against the GC floor is a paired bootstrap of the difference, on
   the same rows.
 - The p-values of the tests of a model (not the floors, not the twins) are
   Holm-corrected together, as one family, in the column p_holm.
 
 It prints the table and writes it to variant_effects_results.tsv, and every
-variant's scores to variant_effects_scores.tsv, in data/.
+variant's scores to variant_effects_scores.tsv, in the data root (HACKATHON_DATA,
+or data/). The RNA-FM run's files end in _rna_fm.tsv.
 """
 
+import argparse
+import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 
 COLLECTION = "denbi-rna-fm"
-DATA = Path("data") / COLLECTION
-CACHE = Path("data") / "cache"
+ROOT = Path(os.environ.get("HACKATHON_DATA") or "data")  # as shared.data.data_root()
+DATA = ROOT / COLLECTION
+CACHE = ROOT / "cache"
 MODEL = "heqin-zhu/structRFM"
 REVISION = "5fca714bd82815c65a83d12d008a7b217ae57224"  # as models/structrfm/adapter.py
+RNA_FM = ("cuhkaih/rnafm", "RNA-FM_pretrained.pth",
+          "91d4a46d28d8054a7b429955e8fc0c253ba0afd6")  # as models/rna_fm/adapter.py
+# The models whose cached embeddings part A reads, by the model of the run.
+SHIFT_MODELS = {"structrfm": ("structrfm", "kmer"), "rna_fm": ("rna_fm",)}
+# A sequence that both models encode as one token per nucleotide.
+CHECK = "GAUCCAGAUCUAACUUGGGG"
 TWIN_SEEDS = (0, 1, 2, 3, 4)
 RESAMPLES = 2000
 PERMUTATIONS = 10000
@@ -163,8 +176,8 @@ def keep_scores(dataset, ids, measured, **predictors):
 # ---------------------------------------------------------------- Part A
 
 
-def embedding_shift(table, variants):
-    for model in ("structrfm", "kmer"):
+def embedding_shift(table, variants, models):
+    for model in models:
         folder = CACHE / model / "default" / "sequence" / COLLECTION / "vexseq_psi" / "v1"
         vectors = {}
         try:
@@ -192,9 +205,9 @@ def embedding_shift(table, variants):
 # ---------------------------------------------------------------- Part B
 
 
-def load_models():
-    """structRFM, its vocabulary, and a function that gives an untrained twin
-    for a seed."""
+def load_structrfm():
+    """structRFM, how to encode a sequence for it, and a function that gives
+    an untrained twin for a seed."""
     import torch
     from transformers import AutoConfig, AutoModelForMaskedLM, AutoTokenizer
 
@@ -205,12 +218,14 @@ def load_models():
     missing = [t for t in ("A", "C", "G", "U", "[CLS]", "[SEP]", "[MASK]") if t not in vocab]
     if missing:
         sys.exit(f"the tokenizer has no token {missing}")
-    # The ids are built by hand below, one token per nucleotide between [CLS]
-    # and [SEP]. Check that against the tokenizer, called as the adapter does.
-    probe = "GAUCCAGAUCUAACUUGGGG"
-    by_hand = [vocab["[CLS]"]] + [vocab[base] for base in probe] + [vocab["[SEP]"]]
-    its_own = tokenizer([f"[CLS]{probe}[SEP]"], add_special_tokens=True)["input_ids"][0]
-    if its_own != by_hand:
+
+    def encode(sequence):
+        return [vocab["[CLS]"]] + [vocab[base] for base in sequence] + [vocab["[SEP]"]]
+
+    # The ids are built by hand, one token per nucleotide between [CLS] and
+    # [SEP]. Check that against the tokenizer, called as the adapter does.
+    its_own = tokenizer([f"[CLS]{CHECK}[SEP]"], add_special_tokens=True)["input_ids"][0]
+    if its_own != encode(CHECK):
         sys.exit(f"the tokenizer encodes a sequence differently from one token per "
                  f"nucleotide: {tokenizer.convert_ids_to_tokens(its_own)}")
     config = AutoConfig.from_pretrained(MODEL, revision=REVISION)
@@ -219,14 +234,68 @@ def load_models():
         torch.manual_seed(seed)
         return AutoModelForMaskedLM.from_config(config).eval()
 
-    return model, vocab, twin
+    def logits(model, ids):
+        return model(input_ids=ids, attention_mask=torch.ones_like(ids)).logits
+
+    return SimpleNamespace(name="structRFM", model=model, twin=twin, encode=encode,
+                           logits=logits, mask=vocab["[MASK]"], base=vocab)
 
 
-def masked_marginal(model, vocab, sequences, references, batch_size=128):
+def load_rna_fm():
+    """RNA-FM, loaded as its adapter loads it, with the same three things."""
+    import fm
+    import torch
+    from huggingface_hub import hf_hub_download
+
+    torch.set_grad_enabled(False)
+    repo, filename, revision = RNA_FM
+    path = hf_hub_download(repo_id=repo, filename=filename, revision=revision)
+    # The checkpoint stores its training args as an argparse.Namespace.
+    with torch.serialization.safe_globals([argparse.Namespace]):
+        # The loader stops if the checkpoint lacks a weight of the prediction
+        # head (lm_head), so the head that scores here is the trained one.
+        model, alphabet = fm.pretrained.rna_fm_t12(model_location=path)
+    return rna_fm_backend(model.eval(), alphabet)
+
+
+def rna_fm_backend(model, alphabet):
+    import torch
+
+    base = alphabet.tok_to_idx  # a letter RNA-FM has no token for is a KeyError
+    missing = [b for b in "ACGU" if b not in base]
+    if missing:
+        sys.exit(f"RNA-FM's alphabet has no token {missing}")
+
+    def encode(sequence):
+        return [alphabet.cls_idx] + [base[b] for b in sequence] + [alphabet.eos_idx]
+
+    # As for structRFM: the ids by hand against the model's own batch converter.
+    its_own = alphabet.get_batch_converter()([("0", CHECK)])[2][0].tolist()
+    if its_own != encode(CHECK):
+        sys.exit("RNA-FM's batch converter encodes a sequence differently from one token "
+                 f"per nucleotide between <cls> and <eos>: {its_own}")
+
+    def twin(seed):
+        # The same class and arguments, without the checkpoint's weights: the
+        # initialisation is the one the model's own code gives a new model.
+        torch.manual_seed(seed)
+        return type(model)(model.args, alphabet).eval()
+
+    def logits(model, ids):
+        return model(ids)["logits"]
+
+    return SimpleNamespace(name="RNA-FM", model=model, twin=twin, encode=encode,
+                           logits=logits, mask=alphabet.mask_idx, base=base)
+
+
+LOADERS = {"structrfm": load_structrfm, "rna_fm": load_rna_fm}
+
+
+def masked_marginal(model, backend, sequences, references, batch_size=128):
     """For each sequence, the sum over the positions where it differs from its
     reference of log p(its base) - log p(the reference's base), each read with
     that position masked in the sequence itself. Sequence and reference have
-    the same length."""
+    the same length. model is the backend's model or one of its twins."""
     import torch
 
     jobs = []
@@ -241,21 +310,25 @@ def masked_marginal(model, vocab, sequences, references, batch_size=128):
     for same_length in by_length.values():
         for start in range(0, len(same_length), batch_size):
             batch = same_length[start:start + batch_size]
-            ids = torch.tensor([[vocab["[CLS]"]] + [vocab[base] for base in sequences[row]]
-                                + [vocab["[SEP]"]] for row, _ in batch])
+            ids = torch.tensor([backend.encode(sequences[row]) for row, _ in batch])
             rows = torch.arange(len(batch))
             positions = torch.tensor([position + 1 for _, position in batch])
-            ids[rows, positions] = vocab["[MASK]"]
-            logits = model(input_ids=ids, attention_mask=torch.ones_like(ids)).logits
-            log_p = torch.log_softmax(logits[rows, positions], dim=-1)
+            ids[rows, positions] = backend.mask
+            log_p = torch.log_softmax(backend.logits(model, ids)[rows, positions], dim=-1)
             for k, (row, position) in enumerate(batch):
-                scores[row] += float(log_p[k, vocab[sequences[row][position]]]
-                                     - log_p[k, vocab[references[row][position]]])
+                scores[row] += float(log_p[k, backend.base[sequences[row][position]]]
+                                     - log_p[k, backend.base[references[row][position]]])
     return scores
 
 
-def zero_shot(variants):
-    model, vocab, twin = load_models()
+def rna(sequences):
+    """Upper case, with U for T: the alphabet both models read."""
+    return sequences.str.upper().str.replace("T", "U").tolist()
+
+
+def zero_shot(variants, model_name):
+    backend = LOADERS[model_name]()
+    model, twin, name = backend.model, backend.twin, backend.name
 
     # Vex-seq: substitutions only, where variant and reference align base for base.
     same = variants["sequence"].str.len() == variants["ref_sequence"].str.len()
@@ -274,39 +347,39 @@ def zero_shot(variants):
               "(run shared.build rnagym_splicing_fitness)")
     assays = [] if rnagym is None else list(rnagym.groupby("assay", sort=False))
 
-    # structRFM
-    print("B structRFM", flush=True)
+    # The trained model
+    print(f"B {name}", flush=True)
     per_assay = []
     for assay, rows in assays:
-        score = masked_marginal(model, vocab, rows["sequence"].tolist(),
-                                rows["wt_sequence"].tolist())
+        score = masked_marginal(model, backend, rna(rows["sequence"]),
+                                rna(rows["wt_sequence"]))
         measured = rows["DMS_score"].to_numpy()
         gc = (rows["sequence"].str.count("G") + rows["sequence"].str.count("C")).to_numpy()
         keep_scores("rnagym_splicing_fitness", rows["id"], measured,
-                    **{"structRFM masked-marginal": score, "GC content": gc})
+                    **{f"{name} masked-marginal": score, "GC content": gc})
         per_assay.append(report("B", "rnagym_splicing_fitness", assay,
-                                "structRFM masked-marginal", "DMS_score", score, measured))
+                                f"{name} masked-marginal", "DMS_score", score, measured))
         report("B", "rnagym_splicing_fitness", assay, "GC content (floor)", "DMS_score",
                gc, measured, family=False)
-        report_difference("B", "rnagym_splicing_fitness", assay, "structRFM", "GC floor",
+        report_difference("B", "rnagym_splicing_fitness", assay, name, "GC floor",
                           "DMS_score", score, gc, measured)
         single = (rows["n_mutations"] == 1).to_numpy()
         if 1 < single.sum() < len(rows):
             report("B", "rnagym_splicing_fitness", f"{assay} singles",
-                   "structRFM masked-marginal", "DMS_score", score[single], measured[single])
+                   f"{name} masked-marginal", "DMS_score", score[single], measured[single])
     if assays:
-        print(f"B rnagym_splicing_fitness: mean over assays, structRFM: {np.mean(per_assay):.3f}"
+        print(f"B rnagym_splicing_fitness: mean over assays, {name}: {np.mean(per_assay):.3f}"
               f"  (issue #75: RNA-FM 0.10, RiNALMo 0.35)")
     print(f"B vexseq_psi: {len(subs)} of {len(variants)} variants are substitutions "
           f"(indels left out)")
-    score = masked_marginal(model, vocab, *vex)
-    keep_scores("vexseq_psi", subs["id"], delta, **{"structRFM masked-marginal": score})
+    score = masked_marginal(model, backend, *vex)
+    keep_scores("vexseq_psi", subs["id"], delta, **{f"{name} masked-marginal": score})
     for subset, rows in (("all substitutions", np.ones(len(subs), bool)),
                          ("test substitutions", test)):
         primary = subset == "test substitutions"
-        report("B", "vexseq_psi", subset, "structRFM masked-marginal", "dPSI",
+        report("B", "vexseq_psi", subset, f"{name} masked-marginal", "dPSI",
                score[rows], delta[rows], exon[rows], family=primary)
-        report("B", "vexseq_psi", subset, "|structRFM masked-marginal|", "|dPSI|",
+        report("B", "vexseq_psi", subset, f"|{name} masked-marginal|", "|dPSI|",
                np.abs(score[rows]), np.abs(delta[rows]), exon[rows], family=primary)
 
     # The untrained twins: a score they reach too comes from the library's
@@ -316,14 +389,14 @@ def zero_shot(variants):
         print(f"B untrained twin, seed {seed}", flush=True)
         untrained = twin(seed)
         for assay, rows in assays:
-            score = masked_marginal(untrained, vocab, rows["sequence"].tolist(),
-                                    rows["wt_sequence"].tolist())
+            score = masked_marginal(untrained, backend, rna(rows["sequence"]),
+                                    rna(rows["wt_sequence"]))
             keep_scores("rnagym_splicing_fitness", rows["id"], rows["DMS_score"],
                         **{f"untrained twin {seed} masked-marginal": score})
             by_subset.setdefault(("rnagym_splicing_fitness", assay, "DMS_score"), []).append(
                 report("B", "rnagym_splicing_fitness", assay, f"untrained twin, seed {seed}",
                        "DMS_score", score, rows["DMS_score"], family=False))
-        score = masked_marginal(untrained, vocab, *vex)
+        score = masked_marginal(untrained, backend, *vex)
         by_subset.setdefault(("vexseq_psi", "test substitutions", "dPSI"), []).append(
             report("B", "vexseq_psi", "test substitutions", f"untrained twin, seed {seed}",
                    "dPSI", score[test], delta[test], exon[test], family=False))
@@ -339,14 +412,19 @@ def zero_shot(variants):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Variant effects against measured splicing effects.")
+    parser.add_argument("--model", choices=sorted(LOADERS), default="structrfm",
+                        help="the model to score; run in its environment")
+    parser.add_argument("--no-model", action="store_true", help="part A only: load no model")
+    args = parser.parse_args()
     if not (DATA / "vexseq_psi_test.csv.gz").exists():
         sys.exit("vexseq_psi isn't built: run shared.build vexseq_psi")
     table, variants = vexseq_pairs()
     print(f"vexseq_psi: {len(variants)} variants with a reference, "
           f"{int((variants['split'] == 'test').sum())} of them in test")
-    embedding_shift(table, variants)
-    if "--no-model" not in sys.argv:
-        zero_shot(variants)
+    embedding_shift(table, variants, SHIFT_MODELS[args.model])
+    if not args.no_model:
+        zero_shot(variants, args.model)
 
     results = pd.DataFrame(ROWS)
     family = results["family"].astype(bool) & results["p"].notna()
@@ -355,12 +433,13 @@ def main():
     for _, row in results[family].iterrows():
         print(f"  {row['dataset']:24} {row['subset']:22} {row['predictor']:34} "
               f"{row['spearman']:6.3f}  p={row['p']:.4f}  p_holm={row['p_holm']:.4f}")
-    folder = Path("data")
-    results.drop(columns="family").to_csv(folder / "variant_effects_results.tsv", sep="\t",
-                                          index=False)
+    suffix = "" if args.model == "structrfm" else f"_{args.model}"
+    out = ROOT / f"variant_effects_results{suffix}.tsv"
+    results.drop(columns="family").to_csv(out, sep="\t", index=False)
     if SCORES:
-        pd.concat(SCORES).to_csv(folder / "variant_effects_scores.tsv", sep="\t", index=False)
-    print(f"wrote {folder / 'variant_effects_results.tsv'} and variant_effects_scores.tsv")
+        pd.concat(SCORES).to_csv(ROOT / f"variant_effects_scores{suffix}.tsv", sep="\t",
+                                 index=False)
+    print(f"wrote {out} and variant_effects_scores{suffix}.tsv")
 
 
 if __name__ == "__main__":

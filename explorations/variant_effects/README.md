@@ -10,22 +10,33 @@ correction over the tests of a run, and untrained controls over five seeds.
 2. Does a model respond to a mutation the way the cell did, on variants with a
    measured effect? (`variant_effects.py`)
 
-It needs the residual diagnostic with the QC-feature baseline (#92), and the
-datasets `vexseq_psi` (#85) and `rnagym_splicing_fitness` (#99), built and
-embedded with `kmer` and `structrfm`. Run it from the repository root:
+It needs the datasets `vexseq_psi` (#85) and `rnagym_splicing_fitness` (#99),
+built and embedded with `kmer`, `structrfm` and `rna_fm`; a model that isn't
+cached is left out. Run it from the repository root:
 
 ```bash
 uv run python -m explorations.variant_effects.model_comparison
 uv run --project models/structrfm python explorations/variant_effects/variant_effects.py
+uv run --project models/rna_fm python explorations/variant_effects/variant_effects.py --model rna_fm
 ```
 
-The first takes about 5 minutes on 28 CPUs and the second about an hour,
-without a GPU. They write their tables to the data root.
+The first takes about 5 minutes on 28 CPUs and each of the others about an
+hour, without a GPU. They write their tables to the data root; the RNA-FM
+run's files end in `_rna_fm.tsv`.
+
+`variant_effects.py` scores one model per run, and corrects the p-values of
+that run together. For RNA-FM it builds the token ids by hand, one per
+nucleotide between `<cls>` and `<eos>`, checks them against the model's own
+batch converter, and puts the mask in after that: the converter reads a string
+letter by letter, so `<mask>` can't be written into the sequence. RNA-FM's
+untrained twin is a new model of the same class with the checkpoint's
+arguments, so its weights come from the model's own initialisation.
 
 ## What it shows
 
 From the run of 8 December 2026 on a de.NBI VM. Scores are on the test split.
-structRFM is the `default` variant (the `[CLS]` vector), frozen.
+structRFM is the `default` variant (the `[CLS]` vector), frozen. The tables
+below are structRFM's and the k-mer control's; RNA-FM is not in them yet.
 
 ### Paired model comparisons
 
