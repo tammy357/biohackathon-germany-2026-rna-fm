@@ -24,7 +24,8 @@ from almost any input, and then says little about the model.
   the rows used.
 - **Classification**: logistic regression with an L2 penalty (scikit-learn
   `LogisticRegression`, `C = 1 / alpha`), multinomial for more than two
-  classes. Multi-label: one binary probe per label.
+  classes. Multi-label support would require one binary probe per label; it is
+  not implemented by these commands.
 - **Regression**: ridge regression (scikit-learn `Ridge`).
 
 ## Fitting
@@ -37,7 +38,8 @@ from almost any input, and then says little about the model.
 3. Score that probe once on the test split.
 
 Nothing is chosen on the test split. A chosen `alpha` at either end of the
-grid means the grid was too narrow: report it.
+grid flags a possible boundary optimum: report it and inspect validation
+sensitivity. It does not by itself prove a wider grid improves the fit.
 
 ## Metrics
 
@@ -45,7 +47,7 @@ grid means the grid was too narrow: report it.
 |---|---|---|
 | Binary label | AUROC | AUPRC |
 | Multi-class label | Macro AUROC, one class against the rest | Accuracy |
-| Multi-label | Macro AUROC over the labels | |
+| Multi-label (planned, unsupported) | Macro AUROC over the labels | |
 | Continuous label | Spearman | Pearson, R² |
 | Sequence property | R² | Spearman |
 
@@ -101,3 +103,93 @@ number:
 | `value`, `ci_low`, `ci_high` | The estimate and its 95% interval |
 | `alpha` | The chosen regularisation strength. Empty for a difference |
 | `n_train`, `n_test` | The rows used (nucleotides, at nucleotide level) |
+
+## Additional demonstration outputs
+
+The commands in DEMO.md retain the scalar schema above. `groups` writes
+per-group metrics separately in groups.tsv; its scalar file contains overall
+scores. `describe` and `visualize` write header-only scalar files and separate
+tables/plots. `structure` uses grouped training-RNA CV and whole-test-RNA
+bootstrap for paired-state labels. `maps` uses a fixed, declared layer/unit,
+VL1 threshold selection, and whole-RNA intervals; its metrics are micro F1 and
+macro per-RNA AUPRC. For maps, n_train/n_test count RNAs.
+
+Property decodability uses all valid sequences, independently of missing
+biological labels. Constant train/test properties are skipped. The residual
+comparison uses a shared finite-label mask for all predictors. Differences use
+the same ordered test rows. A constant bootstrap target is rejected rather
+than endlessly resampled.
+
+Teaching model checkpoint and layer are preserved in run.json provenance.
+Keep this file with results.tsv. Development subsampling is recorded and must
+not be presented as a full benchmark. No diagnostic automatically searches
+models/layers on the test split. Controls are separate explicit runs: absence
+of control files does not create a surrogate control result.
+
+## Extended experiment records
+
+The default logistic iteration cap remains 1000. An explicit --max-iter raises
+the numerical solver cap, is recorded, and does not change the alpha grid,
+folds, metrics or test selection. Selected-fit convergence and candidate warnings
+are distinct. Regression continues to use ridge.
+
+Control comparisons pair identical ordered test IDs/targets and matching input
+split records. Split-distribution distances and layout-stability statistics are
+descriptive artifacts, not significance tests or biological pass/fail labels.
+
+All-group scalar targets use label|held_out:GROUP; ArchiveII targets use
+paired|held_out:FAMILY. ArchiveII excludes the outer family from both training
+and validation, and discloses any training-nucleotide cap. It retains all test
+nucleotides and bootstraps whole RNAs. Map head/layer selection uses VL1 macro
+per-RNA AUPRC before validation threshold selection; TS is untouched.
+
+Run records now include elapsed time and OS process peak RSS. The peak covers
+the entire process, including earlier sequential work; it is not incremental
+model memory. These additions do not change the shared scalar TSV columns.
+
+## Exploratory sensitivity and paired group reports
+
+The default alpha grid is unchanged. tuning writes train/validation curves,
+never a new test score. Its explicit candidate list is exploratory; agreement
+and provenance are needed before adopting a changed final protocol. Ordinary
+tuning does not open test inputs. Group-held-out tuning reconstructs the
+previously declared partition and excludes that group from fitting/scoring.
+
+group_gains uses the same saved rows for paired differences within a library.
+Its intervals are pointwise, not simultaneous across all groups/metrics.
+Structural paired differences resample whole RNAs and verify matching
+nucleotide positions/targets or map candidate counts. New structural outputs
+record gold-file hashes, and known hash mismatches are rejected. New structural
+records also preserve training/validation sequence hashes and nucleotide-probe
+solver warnings and selected-fit convergence. Older runs do not acquire
+invented historical records.
+
+## Native single-target nucleotide protocol
+
+`diagnostics.nucleotide` reads registered nucleotide-level task metadata and
+validated native caches. Each sequence row has one list/array of numeric labels
+in input nucleotide order, exactly as long as its sequence. NaN/null values are
+unlabelled; an ignore code needs an explicit --ignore-label. JSON strings require
+an explicit format flag. Token classification uses integer codes, with the larger
+binary code positive; the recorded class order defines probability columns.
+
+Scaling and final fitting use training nucleotides only. A declared validation
+split selects alpha; otherwise five GroupKFold folds keep every RNA together.
+The shared alpha grid, metrics and solver cap are unchanged. Test intervals use
+1,000 whole-RNA bootstrap draws. Per-nucleotide point metrics weight longer RNAs
+more; these are not macro-RNA metrics. Single-RNA test sets and overlapping RNA
+IDs between splits are refused. Structural family similarity may still exist
+between distinct RNA IDs and needs separate QC.
+
+`local_window` is a genuine native nucleotide control with no weights.
+`prepare_native_structure` is a local PDB conversion demonstrating this label
+contract, not an approved WP1 dataset or redistribution license. The pinned data
+dependency's internal assign_sequence_ids helper is used explicitly to preserve
+the same native ID convention; recheck it when upgrading that dependency.
+
+Additional decodability metadata are explicitly selected. Numeric properties
+use the property regression protocol without implicit transformation;
+categorical properties use binary/multiclass metrics. Their training-derived
+code order is saved, and unsupported/missing class coverage is not assigned an
+invented score. Category recovery is exploratory, especially when experimental
+designs differ in obvious sequence features.

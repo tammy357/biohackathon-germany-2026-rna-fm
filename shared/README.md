@@ -68,3 +68,12 @@ same time. To list the cache, find its `run.json` files.
 - **Levels**: `sequence` by default, and `nucleotide` only for a dataset with
   nucleotide-level labels. Those embeddings are large: about 90 GB for one
   model on RiboNN's human transcripts.
+
+## Native nucleotide reader
+
+`cache.load_nucleotide_embeddings` returns dataset rows, a float16 nucleotide
+matrix and int64 offsets, with existing adapter/split validity checks plus
+ID/length/dtype/finite-value checks. Select seq_col explicitly for multiple
+sequence columns. Optional max_bytes limits allocation before reading the
+matrix. Both NumPy memory orders are supported. Label interpretation remains
+in the task layer; teaching data are not fabricated native cache entries.

@@ -16,7 +16,8 @@ it checks what it can without them:
 - recipe.py and adapter.py are valid Python. recipe.py defines build(raw_dir),
   and adapter.py holds more than a docstring.
 - adapter.py imports nothing from this repository and reads ADAPTER_INPUT and
-  ADAPTER_OUT, as the contract in models/README.md says.
+  ADAPTER_OUT, or subclasses BaseAdapter from adapter_base, which reads them,
+  as the contract in models/README.md says.
 - No data files, weights or large files are committed, and there is no
   __init__.py in datasets/.
 
@@ -288,6 +289,7 @@ def check_model(name, files, errors):
     if not has_code(tree):
         errors.append((adapter, None, "holds only a docstring"))
         return
+    imported = set() # NEW: BaseAdapter
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules = [alias.name for alias in node.names]
@@ -296,14 +298,17 @@ def check_model(name, files, errors):
         else:
             continue
         for module in modules:
+            imported.add(module.split(".")[0])   # NEW: BaseAdapter
             if module.split(".")[0] in REPO_PACKAGES:
                 errors.append((adapter, node.lineno, f"imports {module}: an adapter "
                                "imports nothing from this repository"))
     strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)}
-    for variable in ("ADAPTER_INPUT", "ADAPTER_OUT"):
-        if variable not in strings:
-            errors.append((adapter, None, f"never reads {variable} (see the contract "
-                           "in models/README.md)"))
+    # BaseAdapter (adapter_base) reads ADAPTER_INPUT and ADAPTER_OUT for its subclasses
+    if "adapter_base" not in imported:                            
+        for variable in ("ADAPTER_INPUT", "ADAPTER_OUT"):     
+            if variable not in strings:
+                errors.append((adapter, None, f"never reads {variable} (see the contract "
+                               "in models/README.md)"))
 
 
 def main():

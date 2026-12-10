@@ -1,7 +1,13 @@
 # Diagnostics
 
-What did the model learn? Each diagnostic reads cached embeddings, never a model
-directly, and reads all data through `load_dataset`. All of them fit and score
+For step-by-step terminal usage, input requirements, output tables and
+troubleshooting, start with the [WP3 user manual](USER_GUIDE.md).
+[DEMO.md](DEMO.md) is the shorter command catalogue and
+[PROBE.md](PROBE.md) specifies the numerical protocol.
+
+What did the model learn? Native diagnostics read cached embeddings, never a model
+directly, and read data through `load_dataset`. The explicit teaching-data
+reader in DEMO.md preserves its source records separately. All of them fit and score
 their probes as [PROBE.md](PROBE.md) says, and write their numbers in its
 output format.
 
@@ -22,22 +28,33 @@ It writes `results.tsv` and `run.json` (the commit, whether the code had
 uncommitted changes, and when it ran) to
 `results/<diagnostic>/<model>/<variant>/<collection>/<dataset>/` under the data
 root, and replaces what an earlier run wrote there. `python -m shared.report`
-joins all of them into `report/results.tsv`. So far, only `residual` exists.
+joins all of them into `report/results.tsv`. The sequence commands now include `residual`, `decodability`, `groups`,
+`debiasing`, `leakage`, `describe` and `visualize`. Explicit teaching-data
+commands `structure` and `maps` cover PDB examples. See [DEMO.md](DEMO.md)
+for runnable examples, output definitions and limitations.
+
+`nucleotide` also evaluates native nucleotide caches using explicit per-sequence
+label arrays and whole-RNA folds/intervals. `native_demo` demonstrates the full
+registered-data -> adapter -> cache -> probe route with real PDB sequences and
+the CPU-only `local_window` control. This local conversion is not a WP1 release.
 
 ## Confounder decodability
 
 **Question.** Can GC content, length or MFE be read out of the embeddings?
 
-- **Targets**: sequence properties of each row, from `genomic-benchmarks-qc`:
+- **Targets**: sequence properties of each row, corresponding to QC features:
   `gc` (GC fraction) and `length` (log10 of the length in nucleotides), and
   `mfe` once gb-qc computes it. A property that is the same for every train row
   (fixed-length windows, for example) is skipped.
+- **Additional metadata**: explicitly request complete numeric columns with
+  --property-column or categorical columns with --categorical-property. Their
+  definitions/category order are retained; they do not replace the baseline.
 - **Probe**: a regression probe from the embedding to the property, on the
   dataset's own splits.
 - **Writes**: `score`. Primary: `score`, as R².
 - **Reading it**: a property that almost any embedding encodes, such as GC
   content, means something only next to the controls. A high score shows that
-  the property is in the embedding, not that a label probe uses it.
+  the property is accessible to this probe, not that a label probe uses it.
 
 ## Residual signal
 
@@ -55,12 +72,11 @@ joins all of them into `report/results.tsv`. So far, only `residual` exists.
   for both side by side, `gain` (the embedding's score minus the baseline's)
   and `gain_joint` (the joint score minus the baseline's), each for every
   metric of the label. Primary: `gain`. The differences are bootstrapped
-  paired. The baseline's `score` goes to its own folder,
-  `results/residual/qc_features/default/<collection>/<dataset>/`, so that the
-  report holds it once however many models ran. `qc_features` as the model
-  runs the baseline alone.
-- **Reading it**: a `gain` at or below zero means the label probe finds
-  nothing the QC features don't already give. A `gain_joint` above zero means
+  paired. The baseline's `score` rows (model `qc_features`, variant `default`)
+  are written into each run's `results.tsv` next to the model's, so `compare`
+  can show them side by side.
+- **Reading it**: a `gain` at or below zero means the embedding-only probe does not
+  outperform this baseline. It may still contain complementary information. A `gain_joint` above zero means
   the embedding adds something, even where it doesn't beat the baseline on its
   own.
 
@@ -78,7 +94,8 @@ ones (matched negatives, grouped splits)?
   on its own. Primary: `gap`.
 - **Reading it**: compare the model's gap with the baseline's. If the cleaning
   removed the shortcut, the baseline's gap is large, and a model with a similar
-  gap relied on the same shortcut. Part of any gap is that the cleaned task is
+  gap is sensitive to that dataset change; this alone does not prove reliance
+  on the same shortcut. Part of any gap is that the cleaned task is
   a different, often harder one.
 
 ## Leakage cost
@@ -94,5 +111,35 @@ removed?
   on its unleaked rows.
 - **Writes**: `score`, `score_unleaked`, and `cost` (the first minus the
   second, bootstrapped paired). Primary: `cost`.
-- **Reading it**: a large `cost` means part of the score comes from
-  near-copies of training sequences, not from generalisation.
+- **Reading it**: a large `cost` shows sensitivity to removing flagged sequences.
+  Different subset difficulty can also explain a change; it is not proof
+  of memorization.
+
+## Implemented demonstration commands
+
+See [DEMO.md](DEMO.md) for all commands. Teaching inputs are explicitly
+separate from native cache entries. MFE is not implemented. Sequence baselines
+have documented ambiguity handling. Group and robustness scores describe
+predictive differences; they do not prove causal reliance or memorization.
+
+## Extended workflow
+
+`splits` quantifies split distributions. `suite` sequentially evaluates declared
+trained/control representations; `compare` plots and pairs saved results.
+`stability` compares layouts on the same RNAs. `groups --all-held-out` repeats
+library/group holdouts; `archive` holds out RNA families for nucleotide probes.
+`maps --select-head` selects on validation data. `leakage_ids` verifies input
+hashes and aligned subsequences before converting gb-qc positions to IDs.
+
+See [DEMO.md](DEMO.md) for commands, [VALIDATION.md](VALIDATION.md) for actual
+executions and [REVIEW.md](REVIEW.md) for review order and integration decisions.
+
+## Completion utilities
+
+`group_gains` computes paired within-library improvements from saved
+predictions. `tuning` inspects validation-only alpha curves without changing the
+official grid or test results. Score figures now separate absolute scores from
+gains. `structural_suite` and `structure_compare` include trained/random
+nucleotide/map controls with whole-RNA paired intervals. `inventory` lists
+actual available teaching caches. See DATA_CONTEXT.md before giving biological
+interpretations, and DEMO.md for executable examples.

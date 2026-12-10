@@ -25,11 +25,25 @@ BLOCK_CELLS = 4_000_000
 
 def qc_features(tables, seq_cols):
     """The QC features of each split: {split: array}, one row per row of the
-    split's table. tables is {split: DataFrame}, and must hold train."""
+    split's table. tables is {split: DataFrame}, and must hold train. seq_cols
+    is a list of columns, or one column name."""
+    seq_cols = [seq_cols] if isinstance(seq_cols, str) else list(seq_cols)
     bases = {seq_col: alphabet(tables["train"][seq_col]) for seq_col in seq_cols}
     return {split: np.hstack([composition(rows[seq_col].tolist(), bases[seq_col])
                               for seq_col in seq_cols])
             for split, rows in tables.items()}
+
+
+def feature_names(tables, seq_cols):
+    """The names of the columns that qc_features gives, in its order, as
+    <seq_col>:log10_length, <seq_col>:freq_<base> and <seq_col>:freq_<pair>."""
+    seq_cols = [seq_cols] if isinstance(seq_cols, str) else list(seq_cols)
+    names = []
+    for seq_col in seq_cols:
+        bases = alphabet(tables["train"][seq_col])
+        names += ([f"{seq_col}:log10_length"] + [f"{seq_col}:freq_{b}" for b in bases]
+                  + [f"{seq_col}:freq_{a}{b}" for a in bases for b in bases])
+    return names
 
 
 def alphabet(sequences):

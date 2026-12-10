@@ -12,118 +12,114 @@ import os
 import sys
 import torch
 import numpy as np
-import numpy.ma as ma
-import pandas as pd
 
-from pathlib import Path
 from torch.utils.data import DataLoader, StackDataset
-from transformers import AutoModel, AutoTokenizer
+from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+from adapter_base import BaseAdapter
 
 
-def compute_embeddings(sequences: list[str]) -> np.ndarray:
-    model_path = "heqin-zhu/structRFM"
-    revision = "5fca714bd82815c65a83d12d008a7b217ae57224"
+class StructRFMAdapter(BaseAdapter):
+    def __init__(self):
+        super().__init__()
 
-    model = AutoModel.from_pretrained(model_path, revision=revision)
-    tokenizer = AutoTokenizer.from_pretrained(model_path, revision=revision)
+        # Default batch size is 96
+        self.adapter_batch_size = self.adapter_batch_size or 96
 
-    model.eval()
-    model.to(os.environ["ADAPTER_DEVICE"])
+        if self.level not in ["sequence", "nucleotide"]:
+            sys.exit(f"Level {self.level} is not supported: Only sequence and nucleotide")
 
-    sequences = [f'[CLS]{sequence}[SEP]' for sequence in sequences]
+        if self.level == "sequence" and self.variant not in ["default", "mean"]:
+            sys.exit(f"Unknown variant {self.variant} for sequence level: Only default and mean")
+        elif self.level == "nucleotide" and self.variant != "default":
+            sys.exit(f"Unknown variant {self.variant} for nucleotide level: Only default")
 
-    inputs = tokenizer(sequences, add_special_tokens=True, max_length=514,
-                       padding="max_length", truncation=True, return_tensors="pt")
+        # One layer at a time for now; how to save several layers isn't decided yet.
+        if len(self.layers) != 1:
+            sys.exit(f"Layers {self.layers}: only one layer at a time is supported")
 
-    dataset = StackDataset(**inputs)
+        # structRFM layers: 0 = input embedding; 1 to 12 = embeddings of Transformer blocks
+        # Negative numbers count from the end, so -1 is the last layer (12).
+        layer = self.layers[0]
+        if layer < 0:
+            layer = 13 + layer
+        if not 0 <= layer <= 12:
+            sys.exit(f"Layer {self.layers[0]} doesn't exist: structRFM has layers 0 to 12 (or -13 to -1)")
+        self.layer = layer
 
-    data_loader = DataLoader(dataset, batch_size=96, shuffle=False)
+    def process_data(self):
+        # Convert nucleotides to upper case letters
+        self.df["sequence"] = self.df["sequence"].str.upper()
+        # Replace T with U
+        self.df["sequence"] = self.df["sequence"].str.replace("T", "U")
+        sequences = self.df["sequence"].tolist()
 
-    embeddings = []
+        # Check if the correct alphabet was used for the sequences
+        # Note: The tokenizer maps unknown letters to the [UNK] token, but we enforce using only valid letters here
+        alphabet = set("ACGUN")
+        tokens = set(''.join(sequences))
+        if not (tokens <= alphabet):
+            sys.exit(f"Unknown tokens {letters - allowed}: supported only {''.join(sorted(alphabet))}")
 
-    with torch.no_grad():
-        for data in data_loader:
-            data = {k: v.to(os.environ["ADAPTER_DEVICE"]) for k, v in data.items()}
+        sequence_lengths = self.df["sequence"].str.len().to_numpy()
 
-            outputs = model(**data)
+        if sequence_lengths.min() == 0:
+            sys.exit("Empty sequences can't be embedded.")
+        if sequence_lengths.max() > 512:
+            sys.exit("Please provide sequences of length <= 512 nt.")
 
-            # Shape: (batch_size, 514, 768)
-            emb = outputs["last_hidden_state"].cpu().numpy()
+    def embed_data(self):
+        sequences = self.df["sequence"].tolist()
 
-            if os.environ["ADAPTER_LEVEL"] == "sequence":
-                if os.environ["ADAPTER_VARIANT"] == "default":
-                    # CLS token, shape: (batch_size, 768)
-                    embeddings.append(emb[:, 0])
-                elif os.environ["ADAPTER_VARIANT"] == "mean":
-                    mask = np.isin(data['input_ids'].cpu().numpy(),
-                                   [tokenizer.vocab['[CLS]'], tokenizer.vocab['[SEP]'], tokenizer.vocab['[PAD]']])
+        # Load the tokenizer and model
 
-                    values = ma.masked_where(np.repeat(mask[:, :, None], 768, axis=2), emb).mean(axis=1)
+        model_path = "heqin-zhu/structRFM"
+        revision = "5fca714bd82815c65a83d12d008a7b217ae57224"
 
-                    assert not values.mask.any()
+        model = AutoModelForMaskedLM.from_pretrained(model_path, revision=revision, output_hidden_states=True)
+        tokenizer = AutoTokenizer.from_pretrained(model_path, revision=revision)
 
-                    # CLS token, shape: (batch_size, 768)
-                    embeddings.append(values.data)
-            elif os.environ["ADAPTER_LEVEL"] == "nucleotide":
-                # Sequence tokens, shape: (batch_size, 512, 768)
-                embeddings.append(emb[:, 1:-1].astype(np.float16))
+        model.eval()
+        model.to(self.device)
 
-    # Shape: (num_sequences, 768) if ADAPTER_LEVEL == sequence or (num_sequences, 512, 768) if ADAPTER_LEVEL == nucleotide
-    embeddings = np.concatenate(embeddings, axis=0)
+        # Compute the model embeddings
 
-    return embeddings
+        embeddings = []
 
+        with torch.no_grad():
+            for start in range(0, len(sequences), self.adapter_batch_size):
+                batch = sequences[start:start + self.adapter_batch_size]
 
-def main() -> None:
-    if os.environ["ADAPTER_LEVEL"] not in ["sequence", "nucleotide"]:
-        sys.exit(f"Level {os.environ['ADAPTER_LEVEL']} is not supported: Only sequence and nucleotide")
+                # Add [CLS] and [SEP] tokens to the sequences
+                batch_sequences = [f'[CLS]{sequence}[SEP]' for sequence in batch]
 
-    if os.environ["ADAPTER_LEVEL"] == "sequence" and os.environ["ADAPTER_VARIANT"] not in ["default", "mean"]:
-        sys.exit(f"Unknown variant {os.environ['ADAPTER_VARIANT']} for sequence level: Only default and mean")
-    elif os.environ["ADAPTER_LEVEL"] == "nucleotide" and os.environ["ADAPTER_VARIANT"] != "default":
-        sys.exit(f"Unknown variant {os.environ['ADAPTER_VARIANT']} for nucleotide level: Only default")
+                # Tokenize the batch of sequences
+                inputs = tokenizer(batch_sequences, add_special_tokens=True, max_length=514,
+                                   padding="max_length", truncation=True, return_tensors="pt")
 
-    # Read the input file
-    df = pd.read_csv(os.environ["ADAPTER_INPUT"], sep="\t", header=0, dtype={"id": "string", "sequence": "string"})
+                # Move inputs to self.device
+                inputs = {k: v.to(self.device) for k, v in inputs.items()}
 
-    # Convert nucleotides to upper case letters
-    df["sequence"] = df["sequence"].str.upper()
+                # Obtain model outputs
+                outputs = model(**inputs)
 
-    # Replace T with U
-    df["sequence"] = df["sequence"].map(lambda sequence: sequence.replace("T", "U"))
+                # Shape: (batch_size, 514, 768)
+                emb = outputs["hidden_states"][self.layer].cpu().numpy()
 
-    # Check input sequences for the correct tokens
-    sequences = df["sequence"].tolist()
+                for i, sequence in enumerate(batch):
+                    if self.level == "sequence":
+                        if self.variant == "default":
+                            # CLS token, shape: (768,)
+                            embeddings.append(emb[i, 0])
+                        elif self.variant == "mean":
+                            # Mean of nucleotide tokens, shape: (768,)
+                            embeddings.append(emb[i, 1:len(sequence) + 1].mean(axis=0))
+                    elif self.level == "nucleotide":
+                        # Nucleotide tokens, shape: (sequence_length, 768)
+                        embeddings.append(emb[i, 1:len(sequence) + 1].astype(np.float16))
 
-    # Check if the correct alphabet was used for the sequences
-    # Note: The tokenizer maps unknown letters to the [UNK] token, but we enforce using only valid letters here
-    if not (set(''.join(sequences)) <= {"A", "C", "G", "U", "N"}):
-        sys.exit(f"Unknown nucleotide letters {set(''.join(sequences))} in the sequences: Only A, C, G, U and N")
-
-    sequence_lengths = df["sequence"].str.len().to_numpy()
-
-    if sequence_lengths.max() > 512:
-        sys.exit("Please provide sequences of length <= 512 nt.")
-
-    # Compute the embeddings with structRFM
-    embedding = compute_embeddings(sequences)
-
-    # Write the embeddings to the output file
-    if os.environ["ADAPTER_LEVEL"] == "sequence":
-        np.savez(Path(os.environ["ADAPTER_OUT"]) / "embeddings.npz",
-                 id=df["id"].to_numpy(dtype=str), embedding=embedding)
-    elif os.environ["ADAPTER_LEVEL"] == "nucleotide":
-        offset = np.zeros(df.shape[0] + 1, dtype=np.int64)
-        offset[1:] = np.cumsum(sequence_lengths)
-
-        nucleotide_embeddings = np.zeros((sequence_lengths.sum(), 768), dtype=np.float16)
-
-        for i in range(df.shape[0]):
-            nucleotide_embeddings[offset[i]:offset[i + 1]] = embedding[i, :sequence_lengths[i]]
-
-        np.savez(Path(os.environ["ADAPTER_OUT"]) / "embeddings.npz",
-                 id=df["id"].to_numpy(dtype=str), embedding=nucleotide_embeddings, offset=offset)
+        self.embeddings = embeddings
 
 
 if __name__ == "__main__":
-    main()
+    StructRFMAdapter().run()

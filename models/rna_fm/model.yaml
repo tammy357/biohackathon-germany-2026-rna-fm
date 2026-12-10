@@ -1,0 +1,28 @@
+# The facts about the model that code reads. The README explains them, and
+# schemas/model.schema.json gives the fields.
+
+# The variants that the adapter accepts in ADAPTER_VARIANT. `default` follows
+# the model authors' recommendation. Any other variant gets a lowercase name,
+# and its description says what it changes and why. The README describes each
+# variant under "Embeddings".
+variants:
+  default:
+    description: >-
+      Last transformer layer (12 of 12, 640 dimensions) of RNA-FM_pretrained.pth
+      (Hugging Face cuhkaih/rnafm, commit 91d4a46d28d8), loaded with the authors'
+      code (rna-fm 0.2.2). The batch converter adds `[CLS]` and `[EOS]`; the adapter
+      drops them and the padding. Sequence level: the mean of the nucleotide
+      vectors. Nucleotide level: one vector per nucleotide. Context: 1022 nt
+      (1024 positions incl. `[CLS]` and `[EOS]`); longer sequences stop the adapter
+      with an error.
+
+# What the weights saw before this project used them.
+training_data:
+  corpora:
+    - name: RNAcentral (non-coding RNA, deduplicated at 100% identity, ~23.7M sequences)
+      version: "not stated in the paper; it cites RNAcentral 2021 (NAR 49:D212) and describes 47 member databases, ~27M sequences"
+      url: https://rnacentral.org/
+  # The pretrained weights saw only RNAcentral. The fine-tuned secondary-structure
+  # heads (SS/ in the Hugging Face repo), which this adapter does not use, saw bpRNA,
+  # RNAStralign and PDB data.
+  datasets: []

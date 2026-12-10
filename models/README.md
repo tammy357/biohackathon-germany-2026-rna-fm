@@ -3,7 +3,9 @@
 One folder per model. An adapter is the only place that knows about its model:
 the alphabet (U or T), the context length, tokenization, and how tokens map back
 to nucleotides. It runs in its own environment, reads sequences from a file and
-writes their embeddings to a file. It imports nothing from this repository. The
+writes their embeddings to a file. It imports nothing from this repository except
+[`adapter_base`](_adapter_base/README.md), the shared code for reading the
+input and writing the output, which uv installs into each model's environment. The
 embedding runner in [`shared/`](../shared/) writes that input file from
 `load_dataset`, starts the adapter, and puts its output in the
 [embedding cache](../shared/README.md#embedding-cache).
@@ -17,7 +19,7 @@ with underscores (`rinalmo`, `rna_fm`), and fill in:
 | `README.md` | The model card: source, weight license, input requirements, variants |
 | `model.yaml` | The variants and the training data, for code to read. [`schemas/model.schema.json`](../schemas/model.schema.json) gives the fields |
 | `pyproject.toml` | The model's environment |
-| `adapter.py` | The adapter |
+| `adapter.py` | The adapter: a subclass of `BaseAdapter` from [`adapter_base`](_adapter_base/README.md) |
 | `uv.lock` | The exact package versions. uv writes it; commit it, so that every machine runs the same environment |
 
 - **Weight license**: the README states the license of the original weights.
@@ -45,6 +47,8 @@ It passes everything in environment variables. Paths are absolute.
 | `ADAPTER_VARIANT` | The variant to run, for example `default` |
 | `ADAPTER_LEVEL` | `sequence` for one vector per sequence, `nucleotide` for one vector per nucleotide |
 | `ADAPTER_DEVICE` | Where to run, for example `cuda` or `cpu` |
+| `ADAPTER_LAYERS` | Optional. The layers to return, for example `12` or `6,12`; negative numbers count from the end. Without it, `-1`: the last layer. The model's README says what each number means |
+| `ADAPTER_BATCH_SIZE` | Optional. How many sequences to embed at once. Without it, the model's own default, which its README gives |
 
 ### Input
 
@@ -110,8 +114,8 @@ Take both from the paper and its supplement.
 
 ### Running an adapter by hand
 
-The contract needs nothing from the rest of the repository, so an adapter can
-be tried on its own:
+An adapter can be tried on its own, without the runner (uv installs
+`adapter_base` with the model's environment):
 
 ```bash
 printf 'id\tsequence\nx1\tACGUACGUAC\n' > /tmp/input.tsv
