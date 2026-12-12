@@ -42,7 +42,7 @@ statistics of the probe protocol.
 nohup bash explorations/layer_controls/run.sh > run.log 2>&1 &
 ```
 
-About 8.5 hours on 28 cores without a GPU (8 h 24 min on the de.NBI VM). `run.sh` builds the datasets, embeds,
+About 8.5 hours on 28 cores without a GPU (8 h 24 min on the de.NBI VM). The comment at the top of `run.sh` gives the settings for the run on `mfass_sdv`, the larger splicing dataset that the power analysis below asks for. `run.sh` builds the datasets, embeds,
 and runs `layer_controls.py`, whose docstring describes the tables it writes.
 It starts with a pilot: each model and one untrained copy on the smallest
 dataset, through every step, so a problem shows after 20 minutes. What it has
@@ -52,7 +52,7 @@ embedded stays cached, so a second start continues where the first stopped.
 
 This branch holds `main` with three pull requests that are still open:
 `group_col` (#115), the random-weight controls (#131) and the two Vex-seq
-datasets (#85, #87), whose dataset cards declare `"group_col": "exon"` here.
+datasets (#85, #87), whose dataset cards declare `"group_col": "exon"` here. The branch `layer-controls-mfass` adds `mfass_sdv`, proposed in its own pull request.
 
 ## Results
 

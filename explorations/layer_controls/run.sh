@@ -5,8 +5,21 @@
 #
 #     nohup bash explorations/layer_controls/run.sh > run.log 2>&1 &
 #
-# With the defaults below it takes about 7 hours on 28 cores. Everything it
+# With the defaults below it takes about 8.5 hours on 28 cores. Everything it
 # embeds is cached, so a second start continues where the first one stopped.
+#
+# The settings below can be given in the environment. The run on mfass_sdv
+# (27,733 sequences, about 12 times vexseq_psi) uses the planted motif as its
+# pilot and control, and the k-mer counts as its only reference:
+#
+#     MAIN=mfass_sdv CONTROLS=planted_gc_matched PILOT=planted_gc_matched \
+#     REFERENCES=kmer:default SEEDS_ALL=3 SEEDS_MAIN=3 \
+#     OUT=$HACKATHON_DATA/layer_controls_mfass \
+#     nohup bash explorations/layer_controls/run.sh > run.log 2>&1 &
+#
+# On 28 cores one pass over mfass_sdv takes about 1.6 hours for RNA-FM and 2.5
+# for structRFM, so 3 untrained copies take about 10 hours and 5 about 15.
+# Started again with more seeds, it embeds only the copies it lacks.
 #
 #   pilot:      each model and one untrained copy on the smallest dataset, and
 #               the analysis of that: a test of every step, after 20 minutes
