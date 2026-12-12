@@ -49,6 +49,8 @@ It passes everything in environment variables. Paths are absolute.
 | `ADAPTER_DEVICE` | Where to run, for example `cuda` or `cpu` |
 | `ADAPTER_LAYERS` | Optional. The layers to return, for example `12` or `6,12`; negative numbers count from the end. Without it, `-1`: the last layer. The model's README says what each number means |
 | `ADAPTER_BATCH_SIZE` | Optional. How many sequences to embed at once. Without it, the model's own default, which its README gives |
+| `ADAPTER_RANDOM` | Optional. `1` for the random-weight control: build the same architecture without loading the trained weights. Without it, or `0`, the trained model |
+| `ADAPTER_SEED` | Optional, with `ADAPTER_RANDOM=1`. The seed of the initialisation; without it, `0` |
 
 ### Input
 
@@ -119,6 +121,17 @@ lists the ones it can in `layers`, for example `[12]` for a model that gives
 only its last layer; `--layers all` then means those layers, and the runner
 refuses the others. WP3 code can read both with `variant_card(model, variant)`
 and `available_layers(model, variant)` from `shared/cache.py`.
+
+A variant that can run with untrained weights says `random_weights: true`.
+This is the random-weight control of `diagnostics/PROBE.md`: the adapter sets
+`supports_random = True` and, when `self.random` is set, builds the model from
+its configuration with the initialisation of the model's own code, seeded with
+`self.seed`, and loads no trained weights. Everything else stays the same:
+tokenisation, layers, pooling. The runner's `--random-seed N` starts it and
+caches the result as the variant `<variant>@random<N>`, for example
+`default@random0`, so a control can't be taken for the trained model and
+several seeds sit side by side. An adapter without `supports_random` stops for
+`ADAPTER_RANDOM=1`.
 
 ### Training data
 

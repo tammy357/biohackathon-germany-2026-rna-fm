@@ -35,6 +35,10 @@
             "minItems": 1,
             "uniqueItems": true,
             "items": {"type": "integer", "minimum": 0}
+          },
+          "random_weights": {
+            "description": "true if the adapter can run this variant with freshly initialised weights instead of the trained ones (ADAPTER_RANDOM=1 and ADAPTER_SEED), as the random-weight control. The runner stops before starting the adapter for --random-seed on any other variant.",
+            "type": "boolean"
           }
         }
       }

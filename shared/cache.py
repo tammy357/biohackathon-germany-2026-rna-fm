@@ -9,6 +9,7 @@ the dataset's label-array convention.
 
 import hashlib
 import json
+import re
 import zipfile
 
 import numpy as np
@@ -34,13 +35,36 @@ def entry_path(model, variant, level, layer, collection, dataset, major_version,
             / dataset / major_version / split / seq_col)
 
 
+def random_variant(variant, seed):
+    """The name of a variant's random-weight control for one seed, as it
+    stands in the cache path and in results: default@random0."""
+    return f"{variant}@random{seed}"
+
+
+def split_variant(variant):
+    """A variant name as (the adapter's variant, seed): ("default", 0) for
+    default@random0, the control with random weights and seed 0, and
+    ("default", None) for default, the trained model."""
+    name, at, control = variant.partition("@")
+    if not at:
+        return variant, None
+    if not re.fullmatch(r"random\d+", control):
+        raise ValueError(f"Unknown variant {variant}: after @ only random<seed>, e.g. {name}@random0")
+    return name, int(control.removeprefix("random"))
+
+
 def variant_card(model, variant):
     """The entry of one variant in the model's model.yaml: its description,
-    num_layers, levels and layers."""
+    num_layers, levels, layers and random_weights. A random-weight control
+    (default@random0) has the card of its variant."""
+    name, seed = split_variant(variant)
     variants = yaml.safe_load((ROOT / "models" / model / "model.yaml").read_text())["variants"]
-    if variant not in variants:
-        raise ValueError(f"{model} has no variant {variant}")
-    return variants[variant]
+    if name not in variants:
+        raise ValueError(f"{model} has no variant {name}")
+    if seed is not None and not variants[name].get("random_weights"):
+        raise ValueError(f"{model} {name} has no random-weight control: "
+                         f"its model.yaml doesn't say random_weights: true")
+    return variants[name]
 
 
 def available_layers(model, variant):

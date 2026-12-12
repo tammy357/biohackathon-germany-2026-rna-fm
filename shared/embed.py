@@ -21,7 +21,8 @@ from pathlib import Path
 import numpy as np
 
 from shared.cache import (adapter_hash, available_layers, check_entry, entry_path,
-                          layer_folder, resolve_layer, variant_card)
+                          layer_folder, random_variant, resolve_layer, split_variant,
+                          variant_card)
 from shared.data import ROOT, get_dataset_info, load_dataset
 from shared.split_hash import split_hash
 
@@ -41,11 +42,17 @@ def run_adapter(model, variant, level, layers, device, sequences, work):
     sequences.to_csv(work / "input.tsv", sep="\t", index=False)
     out = work / "out"
     out.mkdir()
-    env = {**os.environ, "ADAPTER_INPUT": str(work / "input.tsv"),
-           "ADAPTER_OUT": str(out), "ADAPTER_VARIANT": variant,
+    # Only the variant decides between trained and random weights, never an
+    # ADAPTER_RANDOM or ADAPTER_SEED left over in the shell.
+    name, seed = split_variant(variant)
+    control = {} if seed is None else {"ADAPTER_RANDOM": "1", "ADAPTER_SEED": str(seed)}
+    shell = {key: value for key, value in os.environ.items()
+             if key not in ("ADAPTER_RANDOM", "ADAPTER_SEED")}
+    env = {**shell, "ADAPTER_INPUT": str(work / "input.tsv"),
+           "ADAPTER_OUT": str(out), "ADAPTER_VARIANT": name,
            "ADAPTER_LEVEL": level,
            "ADAPTER_LAYERS": ",".join("-1" if layer is None else str(layer) for layer in layers),
-           "ADAPTER_DEVICE": device}
+           "ADAPTER_DEVICE": device, **control}
     env.pop("VIRTUAL_ENV", None)  # the runner's environment, not the adapter's
     command = ["uv", "run", "--project", f"models/{model}", "python",
                f"models/{model}/adapter.py"]
@@ -115,6 +122,7 @@ def embed(model, collection, dataset, variant, level, layers, device):
             raise ValueError(f"{model} {variant} can't embed at {level} level, only at {', '.join(levels)}")
     except ValueError as error:
         sys.exit(str(error))
+    seed = split_variant(variant)[1]
     info = get_dataset_info(collection, dataset)
     provenance = {"commit": git("rev-parse", "HEAD"),
                   "uncommitted_changes": bool(git("status", "--porcelain"))}
@@ -154,6 +162,7 @@ def embed(model, collection, dataset, variant, level, layers, device):
                     path = paths[layer]
                     run = {"model": model, "variant": variant, "level": level,
                            "layer": layer,
+                           "random_weights": seed is not None, "seed": seed,
                            "collection": collection, "dataset": dataset,
                            "major_version": info["major_version"], "split": split,
                            "seq_col": seq_col, **current, **provenance,
@@ -178,10 +187,19 @@ def main():
                         help="the layers to embed, as in ADAPTER_LAYERS: e.g. 12 or 6,12; "
                              "-1 is the last layer; all for every layer")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--random-seed", type=int, metavar="SEED",
+                        help="embed with the random-weight control of the variant instead of "
+                             "the trained model: the same architecture, freshly initialised "
+                             "with this seed. It is cached as <variant>@random<SEED>")
     args = parser.parse_args()
     if not (ROOT / "models" / args.model / "adapter.py").is_file():
         sys.exit(f"there is no adapter models/{args.model}/adapter.py")
-    embed(args.model, args.collection, args.dataset, args.variant, args.level,
+    variant = args.variant
+    if args.random_seed is not None:
+        if args.random_seed < 0 or "@" in variant:
+            sys.exit("--random-seed takes a seed of 0 or more, with a variant's plain name")
+        variant = random_variant(variant, args.random_seed)
+    embed(args.model, args.collection, args.dataset, variant, args.level,
           args.layers, args.device)
 
 

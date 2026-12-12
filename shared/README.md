@@ -62,6 +62,13 @@ without layers has `layer_none`. The runner starts the adapter once per split
 and sequence column for all layers whose entry is missing or stale, and skips
 the others.
 
+`<variant>` is a variant of the model's `model.yaml`, or its random-weight
+control for one seed, `<variant>@random<seed>`: `--random-seed 0` writes
+`default@random0`, with `"random_weights": true` and `"seed": 0` in `run.json`.
+Diagnostics read a control like any variant, with `--variant default@random0`.
+One random copy can score far from zero by chance, in either direction, so run
+several seeds and report their spread next to the trained model.
+
 There is no central manifest, because parallel runs would write to it at the
 same time. To list the cache, find its `run.json` files.
 

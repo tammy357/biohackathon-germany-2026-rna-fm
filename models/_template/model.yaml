@@ -13,6 +13,7 @@ variants:
     num_layers: <number of blocks>
     levels: [sequence, nucleotide]   # the levels this variant supports
     # layers: [12]                   # only if it can't return every layer 0 to num_layers
+    # random_weights: true           # only if the adapter supports ADAPTER_RANDOM=1 (see models/README.md)
     
 # What the weights saw before this project used them.
 training_data:

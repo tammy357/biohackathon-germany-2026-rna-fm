@@ -56,3 +56,7 @@ size), including loading the model:
   - Long sequences: up to 1022 nt (1024 positions including `[CLS]` and `[EOS]`;
     checked: 1022 nt runs, 1023 nt fails). The adapter stops with an error for
     longer sequences; it neither truncates nor chunks.
+- **Random-weight control** (`--random-seed N`, cached as `default@randomN`):
+  the same class and arguments as the trained model, built by the authors'
+  code without the checkpoint's weights and seeded with `N`. The checkpoint is
+  read only for its arguments. Everything above is unchanged.

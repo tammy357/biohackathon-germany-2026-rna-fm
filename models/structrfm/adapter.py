@@ -15,7 +15,7 @@ import torch
 import numpy as np
 
 from torch.utils.data import DataLoader, StackDataset
-from transformers import AutoModelForMaskedLM, AutoTokenizer
+from transformers import AutoConfig, AutoModelForMaskedLM, AutoTokenizer
 
 from adapter_base import BaseAdapter
 
@@ -28,6 +28,8 @@ def clean_sequence(sequence: str) -> str:
 
 
 class StructRFMAdapter(BaseAdapter):
+    supports_random = True  # ADAPTER_RANDOM=1: the architecture with untrained weights
+
     def __init__(self):
         super().__init__()
 
@@ -72,7 +74,15 @@ class StructRFMAdapter(BaseAdapter):
         model_path = "heqin-zhu/structRFM"
         revision = "5fca714bd82815c65a83d12d008a7b217ae57224"
 
-        model = AutoModelForMaskedLM.from_pretrained(model_path, revision=revision, output_hidden_states=True)
+        if self.random:
+            # The random-weight control: the same architecture from the pinned
+            # config, with the initialisation that transformers gives a new
+            # model, seeded with ADAPTER_SEED. No trained weights are loaded.
+            config = AutoConfig.from_pretrained(model_path, revision=revision, output_hidden_states=True)
+            torch.manual_seed(self.seed)
+            model = AutoModelForMaskedLM.from_config(config)
+        else:
+            model = AutoModelForMaskedLM.from_pretrained(model_path, revision=revision, output_hidden_states=True)
         tokenizer = AutoTokenizer.from_pretrained(model_path, revision=revision)
 
         model.eval()

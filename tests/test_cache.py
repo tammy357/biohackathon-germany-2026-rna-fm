@@ -2,7 +2,8 @@
 
 import unittest
 
-from shared.cache import available_layers, entry_path, resolve_layer, variant_card
+from shared.cache import (available_layers, entry_path, random_variant, resolve_layer,
+                          split_variant, variant_card)
 
 class ResolveLayerTests(unittest.TestCase):
 
@@ -68,6 +69,38 @@ class CapabilitiesTests(unittest.TestCase):
         for model in ("rna_fm", "birna_bert", "kmer"):
             for layer in available_layers(model, "default"):
                 self.assertEqual(resolve_layer(model, "default", layer), layer)
+
+
+
+class RandomControlTests(unittest.TestCase):
+
+    def test_name_and_back(self):
+        self.assertEqual(random_variant("default", 3), "default@random3")
+        self.assertEqual(split_variant("default@random3"), ("default", 3))
+        self.assertEqual(split_variant("default"), ("default", None))
+
+    def test_refuses_other_suffixes(self):
+        for name in ("default@", "default@random", "default@random-1", "default@seed0"):
+            with self.assertRaises(ValueError):
+                split_variant(name)
+
+    def test_control_has_the_card_of_its_variant(self):
+        self.assertEqual(variant_card("rna_fm", "default@random0"), variant_card("rna_fm", "default"))
+        self.assertEqual(resolve_layer("rna_fm", "default@random0", -1), 12)
+
+    def test_refuses_a_variant_without_the_control(self):
+        # kmer has no weights to initialise
+        with self.assertRaises(ValueError):
+            variant_card("kmer", "default@random0")
+        with self.assertRaises(ValueError):
+            variant_card("rna_fm", "nope@random0")
+
+    def test_control_has_its_own_cache_entry(self):
+        trained = entry_path("rna_fm", "default", "sequence", 12, "c", "d", "v1", "test", "sequence")
+        control = entry_path("rna_fm", "default@random0", "sequence", 12, "c", "d", "v1", "test", "sequence")
+        other = entry_path("rna_fm", "default@random1", "sequence", 12, "c", "d", "v1", "test", "sequence")
+        self.assertEqual(len({trained, control, other}), 3)
+        self.assertIn("default@random0", control.parts)
 
 
 if __name__ == "__main__":

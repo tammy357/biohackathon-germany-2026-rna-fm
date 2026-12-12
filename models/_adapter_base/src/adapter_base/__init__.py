@@ -6,6 +6,7 @@ input and writes one layer_<n>/embeddings.npz per layer, as the contract in
 models/README.md says.
 """
 import os
+import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 
@@ -14,6 +15,10 @@ import pandas as pd
 
 
 class BaseAdapter(ABC):
+    # Set this to True in an adapter whose embed_data() builds the model with
+    # freshly initialised weights when self.random is set.
+    supports_random = False
+
     def __init__(self):
         # The settings the runner passes; see models/README.md.
         self.variant = os.environ["ADAPTER_VARIANT"]
@@ -24,6 +29,13 @@ class BaseAdapter(ABC):
         # How many sequences to embed at once; None means the model's own default.
         adapter_batch_size = os.environ.get("ADAPTER_BATCH_SIZE")
         self.adapter_batch_size = int(adapter_batch_size) if adapter_batch_size else None
+        # The random-weight control: the same architecture without the trained
+        # weights, initialised with self.seed. Off unless ADAPTER_RANDOM is 1.
+        self.random = os.environ.get("ADAPTER_RANDOM", "0") == "1"
+        self.seed = int(os.environ.get("ADAPTER_SEED", "0"))
+        if self.random and not self.supports_random:
+            # never hand out trained embeddings as a random-weight control
+            sys.exit(f"{type(self).__name__} has no random-weight control (ADAPTER_RANDOM=1)")
 
         self.df = None          # the input table (columns id and sequence), set by load_data()
         self.embeddings = None  # a dict: layer number -> one array per sequence, set by embed_data()

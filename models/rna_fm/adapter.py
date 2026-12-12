@@ -21,6 +21,8 @@ from adapter_base import BaseAdapter
 
 
 class RnaFm(BaseAdapter):
+    supports_random = True  # ADAPTER_RANDOM=1: the architecture with untrained weights
+
     def __init__(self):
         super().__init__()  # reads the ADAPTER_* settings into self.variant, self.level, self.device, self.layers and self.batch_size
 
@@ -72,6 +74,14 @@ class RnaFm(BaseAdapter):
         # allow only that type when loading (torch.load uses weights_only=True).
         with torch.serialization.safe_globals([argparse.Namespace]):
             model, alphabet = fm.pretrained.rna_fm_t12(model_location=path)
+
+        if self.random:
+            # The random-weight control: the same class and arguments as the
+            # loaded model, without the checkpoint's weights. The initialisation
+            # is the one the authors' code gives a new model, seeded with
+            # ADAPTER_SEED. The checkpoint is read only for its arguments.
+            torch.manual_seed(self.seed)
+            model = type(model)(model.args, alphabet)
 
         model.eval()
         model.to(self.device)

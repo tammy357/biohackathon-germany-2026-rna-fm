@@ -32,3 +32,8 @@ It takes around 700 MB of GPU memory.
   Returns the per nucleotide embeddings at `nucleotide` level.
 - **`mean`**: Available for `sequence` level only, where it returns the mean of the nucleotide
   tokens (without `[CLS]`, `[SEP]` and `[PAD]`).
+- **Random-weight control** (`--random-seed N`, cached as `default@randomN` or
+  `mean@randomN`): the same architecture, built from the pinned configuration
+  with the initialisation that `transformers` gives a new model, seeded with
+  `N`. No trained weights are loaded; tokenisation, layers and pooling are
+  unchanged.

@@ -17,6 +17,7 @@ variants:
       with an error.
     num_layers: 12
     levels: [sequence, nucleotide]
+    random_weights: true
 
 # What the weights saw before this project used them.
 training_data:
