@@ -9,6 +9,7 @@
   "task_category": "RNA Processing Prediction",
   "seq_col": ["sequence"],
   "label_col": "label",
+  "group_col": "exon",
   "label_categories": null,
   "splits": ["train", "val", "test"],
   "positive_label": null,
