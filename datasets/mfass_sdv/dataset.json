@@ -1,0 +1,28 @@
+{
+  "dataset_name": "mfass_sdv",
+  "major_version": "v1",
+  "task_description": "Predict whether a single-nucleotide variant disrupts exon recognition (a drop in inclusion index of 0.50 or more against the wild-type exon) from 170 nt of human sequence holding the exon, its flanking intron and the variant, as measured by the MFASS splicing reporter assay.",
+  "dataset_doi": "https://doi.org/10.1016/j.molcel.2018.10.037",
+  "species": "Homo sapiens",
+  "molecular_level": "RNA",
+  "task_type": "Binary classification",
+  "task_category": "RNA Processing Prediction",
+  "seq_col": ["sequence"],
+  "label_col": "label",
+  "label_categories": {
+    "0": "not splice-disrupting: inclusion index drops by less than 0.50 against the wild-type exon",
+    "1": "splice-disrupting variant (SDV): inclusion index drops by 0.50 or more against the wild-type exon"
+  },
+  "splits": ["train", "val", "test"],
+  "positive_label": "1",
+  "scoring_splits": ["test"],
+  "scoring_metric": "AUROC",
+  "group_col": "exon",
+  "core_set": false,
+  "licence": {
+    "name": null,
+    "url": "https://github.com/KosuriLab/MFASS/tree/9a8e4f27106be52aeb11acad27f95f5cded663a8",
+    "redistribution": "unknown",
+    "note": "The authors' repository, the data source named by the article (Molecular Cell 73:183-194, 2019), has no licence file and its README states no terms for the data; read at commit 9a8e4f2 (the head of master) on 2026-12-12. The article is not open access; its author manuscript is free on eScholarship and PubMed Central (PMC6599603), which grants no licence for the data. A web search found no copy of the table under a stated licence. So the recipe downloads the table from the authors' repository at build time, and no data file is committed here or should be redistributed until the authors' terms are known."
+  }
+}

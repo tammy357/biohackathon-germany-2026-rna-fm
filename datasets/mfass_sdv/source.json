@@ -1,0 +1,9 @@
+[
+  {
+    "file": "snv_data_clean.txt",
+    "url": "https://raw.githubusercontent.com/KosuriLab/MFASS/9a8e4f27106be52aeb11acad27f95f5cded663a8/processed_data/snv/snv_data_clean.txt",
+    "sha256": "a637ca0e307e66ff48811ec7efa22b9ce453bc7883b04f0cacb867f7283132d8",
+    "accessed": "2026-12-12",
+    "note": "The authors' cleaned SNV-library table, written by scripts/snv/snv_data_clean.R in github.com/KosuriLab/MFASS at commit 9a8e4f2 (2019-04-12, the head of master). One row per construct of the SNV library: sequences, ExAC variant annotation, per-replicate inclusion indices and the authors' SDV call (strong_lof). The repository README names this as the file to work with."
+  }
+]
