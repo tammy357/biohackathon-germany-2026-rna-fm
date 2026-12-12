@@ -1,0 +1,16 @@
+[
+  {
+    "file": "68_97_final_sequences_fixed.tsv",
+    "url": "https://raw.githubusercontent.com/scottiadamson/Vex-seq/31d1ae27fd0dcb681ff37fcb362dc418e0dc181f/preprocess_data/68_97_final_sequences_fixed.tsv",
+    "sha256": "1eec399464a1ed35ec745033df8164d6f9011f328b8cee0b5a1074777bd87d2f",
+    "accessed": "2026-12-07",
+    "note": "The library table of the authors' release v1.1 (github.com/scottiadamson/Vex-seq, tag v1.1, commit 31d1ae2, 2018-06-05; archived as Zenodo 10.5281/zenodo.1283388). Byte-identical at v1.0 and at the head of master (36d9c4a, 2019-04-22). One row per barcode; the recipe collapses the barcodes of a construct. The same list is the article's Additional file 1 (Table S1)."
+  },
+  {
+    "file": "read_counts_PSI_values.tsv",
+    "url": "https://raw.githubusercontent.com/scottiadamson/Vex-seq/31d1ae27fd0dcb681ff37fcb362dc418e0dc181f/processed_files/read_counts_PSI_values.tsv",
+    "sha256": "b2f21f179c5e67be9f530ccb64c7ff36a95631cf3cca3cc0c51259efb6834014",
+    "accessed": "2026-12-07",
+    "note": "Per-replicate inclusion, exclusion and other read counts and PSI for HepG2 (H1-H3) and K562 (K1-K3), with the per-cell-line means, from release v1.1 (byte-identical at the head of master). The read counts are identical to GEO GSE113163 (GSM3098249-GSM3098254, one file per replicate), where the article deposits the processed data."
+  }
+]

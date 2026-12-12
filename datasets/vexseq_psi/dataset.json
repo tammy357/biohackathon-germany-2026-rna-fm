@@ -1,0 +1,24 @@
+{
+  "dataset_name": "vexseq_psi",
+  "major_version": "v1",
+  "task_description": "Predict the percent spliced in (PSI, 0-100) of an alternative exon construct in HepG2 cells from its 161-166 nt of genomic sequence (exon with flanking intron), as measured by the Vex-seq splicing reporter assay.",
+  "dataset_doi": "https://doi.org/10.1186/s13059-018-1437-x",
+  "species": "Homo sapiens",
+  "molecular_level": "RNA",
+  "task_type": "Regression",
+  "task_category": "RNA Processing Prediction",
+  "seq_col": ["sequence"],
+  "label_col": "label",
+  "label_categories": null,
+  "splits": ["train", "val", "test"],
+  "positive_label": null,
+  "scoring_splits": ["test"],
+  "scoring_metric": "Spearman correlation",
+  "core_set": false,
+  "licence": {
+    "name": "CC0 1.0",
+    "url": "https://doi.org/10.1186/s13059-018-1437-x",
+    "redistribution": "permitted",
+    "note": "The article (Genome Biology 19:71, 2018) is distributed under CC BY 4.0, and its rights statement says the Creative Commons Public Domain Dedication waiver (CC0 1.0) 'applies to the data made available in this article'. The sequences are the article's Additional file 1 (Table S1, the oligo sequences used to assemble the reporters). The PSI values are the processed data that the article's data availability statement deposits in GEO GSE113163; the recipe reads them from the authors' GitHub release v1.1 (Zenodo 10.5281/zenodo.1283388, licence shown as 'Other (Open)'), whose read counts are identical to the GEO per-replicate tables GSM3098249-GSM3098254 in all six replicates. GEO states no licence of its own; the repository README states MIT for the software. Read on 2026-12-07. The CAGI5 copies of the data, which fall under the CAGI data use agreement, are not used."
+  }
+}
