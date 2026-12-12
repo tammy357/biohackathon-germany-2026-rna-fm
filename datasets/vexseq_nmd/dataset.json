@@ -1,0 +1,24 @@
+{
+  "dataset_name": "vexseq_nmd",
+  "major_version": "v1",
+  "task_description": "Predict how much the percent spliced in of an alternative exon construct rises when nonsense-mediated decay is weakened (PSI under UPF1 knockdown minus PSI under a scrambled control, in K562 cells, percentage points) from its 161-166 nt of genomic sequence (exon with flanking intron), from the Vex-seq splicing reporter.",
+  "dataset_doi": "https://doi.org/10.1186/s13059-018-1437-x",
+  "species": "Homo sapiens",
+  "molecular_level": "RNA",
+  "task_type": "Regression",
+  "task_category": "RNA Processing Prediction",
+  "seq_col": ["sequence"],
+  "label_col": "label",
+  "label_categories": null,
+  "splits": ["train", "val", "test"],
+  "positive_label": null,
+  "scoring_splits": ["test"],
+  "scoring_metric": "Spearman correlation",
+  "core_set": false,
+  "licence": {
+    "name": "CC0 1.0",
+    "url": "https://doi.org/10.1186/s13059-018-1437-x",
+    "redistribution": "permitted",
+    "note": "The article (Genome Biology 19:71, 2018) is open access under CC BY 4.0, and its publisher's note states that the Creative Commons Public Domain Dedication waiver (CC0 1.0) applies to the data made available in the article. The article's availability statement makes the data available through GEO GSE113163 and the authors' GitHub repository (github.com/scottiadamson/Vex-seq), which is where the recipe reads them: the knockdown replicates from GEO, which states no licence of its own, and the sequences from the repository, whose README states MIT for the software. The CAGI5 copies of the data, which fall under the CAGI data use agreement, are not used."
+  }
+}

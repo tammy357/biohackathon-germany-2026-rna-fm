@@ -1,0 +1,51 @@
+[
+  {
+    "file": "68_97_final_sequences_fixed.tsv",
+    "url": "https://raw.githubusercontent.com/scottiadamson/Vex-seq/31d1ae27fd0dcb681ff37fcb362dc418e0dc181f/preprocess_data/68_97_final_sequences_fixed.tsv",
+    "sha256": "1eec399464a1ed35ec745033df8164d6f9011f328b8cee0b5a1074777bd87d2f",
+    "accessed": "2026-12-07",
+    "note": "The library table of the authors' release v1.1 (github.com/scottiadamson/Vex-seq, tag v1.1, commit 31d1ae2, 2018-06-05; archived as Zenodo 10.5281/zenodo.1283388). Byte-identical at v1.0 and at the head of master (36d9c4a, 2019-04-22). One row per barcode; the recipe collapses the barcodes of a construct. The same list is the article's Additional file 1 (Table S1). The same file as in vexseq_psi."
+  },
+  {
+    "file": "GSM3098255_K562_rep1_scrambled_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098255/suppl/GSM3098255_K562_rep1_scrambled_KD_PSI.tsv.gz",
+    "sha256": "f54be26682e968ac9ff0225afd433ba41b614be9f9a3e4c740e5cd536a6daa2d",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098255 (K562 cells with a scrambled shRNA (control), rep1): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  },
+  {
+    "file": "GSM3098256_K562_rep2_scrambled_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098256/suppl/GSM3098256_K562_rep2_scrambled_KD_PSI.tsv.gz",
+    "sha256": "95f421ea6550019a9e81e9ef4d16cdad5e7571f4caa6e95028a27685cc031ec4",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098256 (K562 cells with a scrambled shRNA (control), rep2): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  },
+  {
+    "file": "GSM3098257_K562_rep3_scrambled_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098257/suppl/GSM3098257_K562_rep3_scrambled_KD_PSI.tsv.gz",
+    "sha256": "2250c2f2da8787009a884ca70d327aa4fca37b7a43ae1e65caf3b5b9ef776fe8",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098257 (K562 cells with a scrambled shRNA (control), rep3): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  },
+  {
+    "file": "GSM3098258_K562_rep1_UPF1_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098258/suppl/GSM3098258_K562_rep1_UPF1_KD_PSI.tsv.gz",
+    "sha256": "bd91f785f9421bc3f4cf83cbad148f37aa0408c44b2cb996ad81b95cc2172bcf",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098258 (K562 cells with an shRNA against UPF1 (knockdown), rep1): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  },
+  {
+    "file": "GSM3098259_K562_rep2_UPF1_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098259/suppl/GSM3098259_K562_rep2_UPF1_KD_PSI.tsv.gz",
+    "sha256": "361b469d048663fb4d1707e32f57c0d02480de17fedea1a40f4d445d700f632b",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098259 (K562 cells with an shRNA against UPF1 (knockdown), rep2): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  },
+  {
+    "file": "GSM3098260_K562_rep3_UPF1_KD_PSI.tsv.gz",
+    "url": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM3098nnn/GSM3098260/suppl/GSM3098260_K562_rep3_UPF1_KD_PSI.tsv.gz",
+    "sha256": "5d8095015f55e661c07e8fdc3a85ed07194b48e4dca40a65a3eafa4cc7c90370",
+    "accessed": "2026-12-07",
+    "note": "GEO GSM3098260 (K562 cells with an shRNA against UPF1 (knockdown), rep3): per-construct inclusion, exclusion and other read counts and PSI, as released with GSE113163 on 2018-04-17."
+  }
+]
